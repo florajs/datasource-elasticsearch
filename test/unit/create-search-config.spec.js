@@ -35,6 +35,19 @@ describe('create-search-config', () => {
             assert.ok(Object.hasOwn(search.body, 'size'));
             assert.equal(search.body.size, 10000);
         });
+
+        it('should throw an error if page and limit exceed 10000 results', () => {
+            assert.throws(() => createSearchConfig({ ...floraRequest, limit: 5, page: 2001 }), {
+                name: 'RequestError',
+                message: '"page" and "limit" must not exceed 10000 results'
+            });
+        });
+
+        it('should allow the last page within 10000 results', () => {
+            const search = createSearchConfig({ ...floraRequest, limit: 5, page: 2000 });
+
+            assert.equal(search.body.from, 9995);
+        });
     });
 
     it('should handle page', () => {
