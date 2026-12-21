@@ -2,6 +2,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const { Readable } = require('node:stream');
 const { Connection, errors } = require('@elastic/elasticsearch');
 
 const FloraElasticsearch = require('../../index');
@@ -24,7 +25,7 @@ describe('Flora Elasticsearch DataSource', () => {
     });
 
     describe('error handling', () => {
-        it('should re-throw non-client errors', async () => {
+        it('should throw a ConnectionError for connection errors', async () => {
             const dataSource = new FloraElasticsearch(api, {
                 node: 'http://elasticsearch.example.com/',
                 Connection: class extends Connection {
@@ -37,7 +38,32 @@ describe('Flora Elasticsearch DataSource', () => {
 
             await assert.rejects(() => dataSource.process(floraRequest), {
                 name: 'ConnectionError',
-                message: 'Something bad happened!'
+                message: 'Elasticsearch request failed: Something bad happened!',
+                httpStatusCode: 503
+            });
+        });
+
+        it('should throw a ConnectionError for server errors', async () => {
+            const dataSource = new FloraElasticsearch(api, {
+                node: 'http://elasticsearch.example.com/',
+                Connection: class extends Connection {
+                    request(params, callback) {
+                        const body = JSON.stringify({
+                            error: { type: 'search_phase_execution_exception' },
+                            status: 503
+                        });
+                        const stream = Readable.from([body]);
+                        stream.statusCode = 503;
+                        stream.headers = { 'content-type': 'application/json;charset=utf-8' };
+                        callback(null, stream);
+                        return { abort() {} };
+                    }
+                }
+            });
+
+            await assert.rejects(() => dataSource.process(floraRequest), {
+                name: 'ConnectionError',
+                httpStatusCode: 503
             });
         });
     });
