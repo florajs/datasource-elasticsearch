@@ -85,9 +85,15 @@ describe(
             const slowDataSource = new FloraElasticsearch(api, { node: serverUrl, timeout: 50 });
 
             const start = performance.now();
-            await assert.rejects(() => slowDataSource.process({ esindex: INDEX, attributes: ['_id'] }), {
-                name: 'TimeoutError'
-            });
+            await assert.rejects(
+                () => slowDataSource.process({ esindex: INDEX, attributes: ['_id'] }),
+                (err) => {
+                    assert.equal(err.name, 'ConnectionError');
+                    assert.equal(err.httpStatusCode, 503);
+                    assert.equal(err.cause.name, 'TimeoutError');
+                    return true;
+                }
+            );
             const elapsedMs = performance.now() - start;
 
             // proves the configured 50ms "timeout" was applied, not the default or some other value
